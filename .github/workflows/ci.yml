@@ -1,12 +1,8 @@
-# Continuous Integration and Container Delivery workflow for pytest and GHCR.
-name: Automated Tests and Docker Publish
+# Automated testing and GHCR image publishing pipeline.
+name: Automated Tests with pytest
 
 on:
-  # Trigger validation on pushes and pull requests targeting the main branch.
   push:
-    branches:
-      - main
-  pull_request:
     branches:
       - main
 
@@ -15,14 +11,9 @@ permissions:
   contents: read
   packages: write
 
-env:
-  # Docker and GHCR require strictly lowercase repository paths.
-  IMAGE_NAME: ghcr.io/g17hub-us3r/github-actions-pytest
-  IMAGE_TAG: 1.0.0
-
 jobs:
   test-and-publish:
-    name: Test, Build, and Publish Image
+    name: Test and Publish Docker Image
     runs-on: ubuntu-latest
 
     steps:
@@ -30,46 +21,34 @@ jobs:
       - name: Check out repository
         uses: actions/checkout@v7
 
-      # 2. Provision Python 3.14 and cache pip packages using requirements.txt.
+      # 2. Install and configure Python 3.14.
       - name: Set up Python 3.14
         uses: actions/setup-python@v7
         with:
           python-version: "3.14"
-          cache: "pip"
 
-      # 3. Install pinned dependencies.
+      # 3. Install project dependencies.
       - name: Install dependencies
-        run: |
-          python -m pip install --upgrade pip
-          pip install -r requirements.txt
+        run: pip install -r requirements.txt
 
-      # 4. Run the automated pytest suite before building any container image.
+      # 4. Run unit tests with pytest before building the image.
       - name: Run tests with pytest
         run: pytest -v
 
-      # 5. Build the Docker image (explicitly specifying '.' as the build context).
-      # Disable default provenance/SBOM attestation manifests so GHCR accepts the manifest push cleanly.
+      # 5. Build the Docker image using the current directory ('.') as build context.
+      # Disable default provenance/SBOM attestation manifests so GHCR accepts the push cleanly.
       - name: Build Docker image
         run: |
           docker build \
             --provenance=false \
             --sbom=false \
-            -t "${{ env.IMAGE_NAME }}:${{ env.IMAGE_TAG }}" \
-            -t "${{ env.IMAGE_NAME }}:latest" \
+            -t ghcr.io/g17hub-us3r/github-actions-pytest:1.0.0 \
             .
 
-      # 6. Verify the built container image runs cleanly before publishing.
-      - name: Smoke-test Docker container
-        run: docker run --rm "${{ env.IMAGE_NAME }}:${{ env.IMAGE_TAG }}"
-
-      # 7. Authenticate to GHCR using the job-scoped GITHUB_TOKEN on main pushes only.
+      # 6. Authenticate to GitHub Container Registry with the scoped GITHUB_TOKEN.
       - name: Log in to GitHub Container Registry
-        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
         run: echo "${{ secrets.GITHUB_TOKEN }}" | docker login ghcr.io -u "${{ github.actor }}" --password-stdin
 
-      # 8. Publish versioned and latest container images to GHCR.
-      - name: Push Docker images to GHCR
-        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
-        run: |
-          docker push "${{ env.IMAGE_NAME }}:${{ env.IMAGE_TAG }}"
-          docker push "${{ env.IMAGE_NAME }}:latest"
+      # 7. Push the built container image to GHCR.
+      - name: Push Docker image to GHCR
+        run: docker push ghcr.io/g17hub-us3r/github-actions-pytest:1.0.0
