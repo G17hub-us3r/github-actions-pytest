@@ -1,8 +1,8 @@
-# Continuous Integration workflow for automated unit testing with pytest.
-name: Automated Tests with pytest
+# Continuous Integration and Container Delivery workflow for pytest and GHCR.
+name: Automated Tests and Docker Publish
 
 on:
-  # Run the test suite on every push or pull request targeting the main branch.
+  # Trigger validation on pushes and pull requests targeting the main branch.
   push:
     branches:
       - main
@@ -10,13 +10,19 @@ on:
     branches:
       - main
 
-# Restrict GITHUB_TOKEN to read-only repository access (principle of least privilege).
+# Grant read access to source code and write access to publish images to GHCR.
 permissions:
   contents: read
+  packages: write
+
+env:
+  # Docker and GHCR require strictly lowercase repository paths.
+  IMAGE_NAME: ghcr.io/g17hub-us3r/github-actions-pytest
+  IMAGE_TAG: 1.0.0
 
 jobs:
-  test:
-    name: Run pytest suite
+  test-and-publish:
+    name: Test, Build, and Publish Image
     runs-on: ubuntu-latest
 
     steps:
@@ -37,6 +43,30 @@ jobs:
           python -m pip install --upgrade pip
           pip install -r requirements.txt
 
-      # 4. Run the automated pytest suite in verbose mode.
+      # 4. Run the automated pytest suite before building any container image.
       - name: Run tests with pytest
         run: pytest -v
+
+      # 5. Build the Docker image (explicitly specifying '.' as the build context).
+      - name: Build Docker image
+        run: |
+          docker build \
+            -t "${{ env.IMAGE_NAME }}:${{ env.IMAGE_TAG }}" \
+            -t "${{ env.IMAGE_NAME }}:latest" \
+            .
+
+      # 6. Verify the built container image runs cleanly before publishing.
+      - name: Smoke-test Docker container
+        run: docker run --rm "${{ env.IMAGE_NAME }}:${{ env.IMAGE_TAG }}"
+
+      # 7. Authenticate to GHCR using the job-scoped GITHUB_TOKEN on main pushes only.
+      - name: Log in to GitHub Container Registry
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        run: echo "${{ secrets.GITHUB_TOKEN }}" | docker login ghcr.io -u "${{ github.actor }}" --password-stdin
+
+      # 8. Publish versioned and latest container images to GHCR.
+      - name: Push Docker images to GHCR
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        run: |
+          docker push "${{ env.IMAGE_NAME }}:${{ env.IMAGE_TAG }}"
+          docker push "${{ env.IMAGE_NAME }}:latest"

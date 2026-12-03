@@ -28,3 +28,16 @@ def divide(a: Number, b: Number) -> float:
     if b == 0:
         raise ZeroDivisionError("Cannot divide by zero.")
     return a / b
+
+
+def main() -> None:
+    """Run a quick arithmetic demonstration when executed directly."""
+    print("Calculator smoke check:")
+    print(f"  2 + 4 = {add(2, 4)}")
+    print(f"  8 - 4 = {subtract(8, 4)}")
+    print(f"  3 * 4 = {multiply(3, 4)}")
+    print(f"  8 / 4 = {divide(8, 4)}")
+
+
+if __name__ == "__main__":
+    main()
