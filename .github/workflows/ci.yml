@@ -48,9 +48,12 @@ jobs:
         run: pytest -v
 
       # 5. Build the Docker image (explicitly specifying '.' as the build context).
+      # Disable default provenance/SBOM attestation manifests so GHCR accepts the manifest push cleanly.
       - name: Build Docker image
         run: |
           docker build \
+            --provenance=false \
+            --sbom=false \
             -t "${{ env.IMAGE_NAME }}:${{ env.IMAGE_TAG }}" \
             -t "${{ env.IMAGE_NAME }}:latest" \
             .
